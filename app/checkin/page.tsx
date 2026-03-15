@@ -32,29 +32,45 @@ export default function CheckinPage() {
         return;
       }
 
-      const { data, error } = await supabase
+      // Session anhand des Tokens laden
+      const { data: session, error } = await supabase
         .from("sessions")
         .select("*")
         .eq("token", token)
         .eq("active", true)
         .maybeSingle<SessionRow>();
 
-      if (error || !data) {
+      if (error || !session) {
         setMessage("Session nicht gefunden.");
         return;
       }
 
       const now = new Date();
-      const start = new Date(data.start_time);
-      const end = new Date(data.end_time);
+      const start = new Date(session.start_time);
+      const end = new Date(session.end_time);
 
       if (now < start || now > end) {
         setMessage("Diese Session ist aktuell nicht gültig.");
         return;
       }
 
-      localStorage.setItem("ppch_session_id", data.id);
-      localStorage.setItem("ppch_session_token", data.token);
+      // Attendance (Check-in) speichern
+      const { error: attendanceError } = await supabase
+        .from("attendance")
+        .upsert({
+          user_id: userId,
+          session_id: session.id,
+        });
+
+      if (attendanceError) {
+        setMessage("Check-in konnte nicht gespeichert werden.");
+        console.error(attendanceError);
+        return;
+      }
+
+      // Session lokal speichern
+      localStorage.setItem("ppch_session_id", session.id);
+      localStorage.setItem("ppch_session_token", session.token);
 
       setMessage("Check-in erfolgreich. Weiterleitung...");
       setTimeout(() => router.push("/tracker"), 800);

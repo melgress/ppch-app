@@ -9,6 +9,7 @@ const supabase = createClient(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+
     const { userId, sessionId, type } = body as {
       userId?: string;
       sessionId?: string;
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Session laden
     const { data: session, error: sessionError } = await supabase
       .from("sessions")
       .select("id, start_time, end_time, active")
@@ -53,6 +55,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Prüfen ob Nutzer eingecheckt ist
+    const { data: attendance, error: attendanceError } = await supabase
+      .from("attendance")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("session_id", sessionId)
+      .maybeSingle();
+
+    if (attendanceError) {
+      return NextResponse.json(
+        { error: attendanceError.message },
+        { status: 500 }
+      );
+    }
+
+    if (!attendance) {
+      return NextResponse.json(
+        { error: "Kein gültiger Check-in für diese Session." },
+        { status: 403 }
+      );
+    }
+
+    // Cooldown prüfen
     const { data: lastEvent, error: lastEventError } = await supabase
       .from("events")
       .select("created_at")
@@ -83,6 +108,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Event speichern
     const { error: insertError } = await supabase.from("events").insert({
       user_id: userId,
       session_id: sessionId,
@@ -97,7 +123,10 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true });
-  } catch {
+
+  } catch (err) {
+    console.error(err);
+
     return NextResponse.json(
       { error: "Unerwarteter Fehler." },
       { status: 500 }
