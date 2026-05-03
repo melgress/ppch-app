@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { isAdmin } from "@/lib/admin";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -8,14 +9,25 @@ const supabase = createClient(
 );
 
 export async function POST() {
+    if (!(await isAdmin())) {
+        return NextResponse.json(
+          { error: "Nicht autorisiert." },
+          { status: 401 }
+        );
+    }
   try {
+    // const now = new Date();
+
+    // const start = new Date(now);
+    // start.setHours(18, 0, 0, 0);
+
+    // const end = new Date(now);
+    // end.setHours(22, 0, 0, 0);
+
     const now = new Date();
 
-    const start = new Date(now);
-    start.setHours(18, 0, 0, 0);
-
-    const end = new Date(now);
-    end.setHours(22, 0, 0, 0);
+const start = new Date(now.getTime() - 10 * 60 * 1000);
+const end = new Date(now.getTime() + 4 * 60 * 60 * 1000);
 
     const { data: existingSession, error: existingError } = await supabase
       .from("sessions")

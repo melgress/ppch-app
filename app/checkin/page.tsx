@@ -19,61 +19,85 @@ export default function CheckinPage() {
 
   useEffect(() => {
     async function run() {
-      const token = params.get("token");
-      const userId = localStorage.getItem("ppch_user_id");
+      try {
+        const token = params.get("token");
+        const userId = localStorage.getItem("ppch_user_id");
 
-      if (!userId) {
-        setMessage("Kein Nutzer gefunden. Bitte zuerst Namen eingeben.");
-        return;
+        if (!userId) {
+            localStorage.setItem("ppch_pending_checkin_token", token || "");
+            setMessage("Bitte zuerst Namen eingeben. Weiterleitung...");
+            setTimeout(() => router.push("/"), 800);
+            return;
+          }
+
+        if (!token) {
+          setMessage("Kein Token gefunden.");
+          return;
+        }
+
+        // Session laden
+        const { data: session, error: sessionError } = await supabase
+          .from("sessions")
+          .select("*")
+          .eq("token", token)
+          .eq("active", true)
+          .maybeSingle<SessionRow>();
+
+        if (sessionError) {
+          console.error(sessionError);
+          setMessage("Fehler beim Laden der Session.");
+          return;
+        }
+
+        if (!session) {
+          setMessage("Session nicht gefunden.");
+          return;
+        }
+
+        const now = new Date();
+        const start = new Date(session.start_time);
+        const end = new Date(session.end_time);
+
+        if (now < start || now > end) {
+          setMessage("Diese Session ist aktuell nicht gültig.");
+          return;
+        }
+
+        // Check-in speichern (wichtig: onConflict!)
+        const { error: attendanceError } = await supabase
+          .from("attendance")
+          .upsert(
+            {
+              user_id: userId,
+              session_id: session.id,
+            },
+            {
+              onConflict: "user_id,session_id",
+              ignoreDuplicates: true,
+            }
+          );
+
+        if (attendanceError) {
+          console.error("attendanceError:", attendanceError);
+          setMessage(
+            `Check-in konnte nicht gespeichert werden: ${attendanceError.message}`
+          );
+          return;
+        }
+
+        // Session lokal speichern
+        localStorage.setItem("ppch_session_id", session.id);
+        localStorage.setItem("ppch_session_token", session.token);
+
+        setMessage("Check-in erfolgreich. Weiterleitung...");
+
+        setTimeout(() => {
+          router.push("/tracker");
+        }, 800);
+      } catch (err) {
+        console.error(err);
+        setMessage("Unerwarteter Fehler beim Check-in.");
       }
-
-      if (!token) {
-        setMessage("Kein Token gefunden.");
-        return;
-      }
-
-      // Session anhand des Tokens laden
-      const { data: session, error } = await supabase
-        .from("sessions")
-        .select("*")
-        .eq("token", token)
-        .eq("active", true)
-        .maybeSingle<SessionRow>();
-
-      if (error || !session) {
-        setMessage("Session nicht gefunden.");
-        return;
-      }
-
-      const now = new Date();
-      const start = new Date(session.start_time);
-      const end = new Date(session.end_time);
-
-      if (now < start || now > end) {
-        setMessage("Diese Session ist aktuell nicht gültig.");
-        return;
-      }
-
-      // Attendance (Check-in) speichern
-      const { error: attendanceError } = await supabase
-        .from("attendance")
-        .upsert({
-          user_id: userId,
-          session_id: session.id,
-        });
-
-      if (attendanceError) {
-        setMessage("Check-in konnte nicht gespeichert werden.");
-        console.error(attendanceError);
-        return;
-      }
-
-      // Session lokal speichern
-      localStorage.setItem("ppch_session_id", session.id);
-      localStorage.setItem("ppch_session_token", session.token);
-
-      setMessage("Check-in erfolgreich. Weiterleitung...");
-      setTimeout(() => router.push("/tracker"), 800);
     }
 
     run();
