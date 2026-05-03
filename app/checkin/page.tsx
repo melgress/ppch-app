@@ -50,9 +50,14 @@ export default function CheckinPage() {
         }
 
         if (!session) {
-          setMessage("Session nicht gefunden.");
-          return;
-        }
+            setMessage("Session nicht gefunden.");
+            return;
+          }
+          
+          if (!session.active) {
+            setMessage("Dieser Spielabend ist bereits beendet.");
+            return;
+          }
 
         const now = new Date();
         const start = new Date(session.start_time);
